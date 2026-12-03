@@ -1,0 +1,35 @@
+name: SyError GCC 14
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  linux-gcc14:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install GCC 14
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-14 g++-14
+          mkdir -p "$RUNNER_TEMP/syerror-toolchain"
+          ln -s "$(command -v g++-14)" "$RUNNER_TEMP/syerror-toolchain/g++"
+          ln -s "$(command -v gcc-14)" "$RUNNER_TEMP/syerror-toolchain/gcc"
+          ln -s "$(command -v gcov-14)" "$RUNNER_TEMP/syerror-toolchain/gcov"
+          echo "$RUNNER_TEMP/syerror-toolchain" >> "$GITHUB_PATH"
+      - name: Check compiler and gcov version
+        run: |
+          g++ --version | head -n 1
+          gcov --version | head -n 1
+      - name: Documentation smoke
+        run: ./scripts/docs_smoke.sh
+      - name: Examples
+        run: ./scripts/examples_smoke.sh
+      - name: Public API contract
+        run: ./scripts/api_contract.sh
+      - name: Install and external consumer
+        run: ./scripts/package_smoke.sh
+      - name: GCC raw line + branch release gate
+        run: ./scripts/coverage.sh --gate --clean

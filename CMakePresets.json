@@ -1,0 +1,45 @@
+{
+  "version": 3,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 20,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "tests",
+      "displayName": "SyError tests",
+      "generator": "Unix Makefiles",
+      "binaryDir": "${sourceDir}/build/tests",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_CXX_STANDARD": "20",
+        "BUILD_TESTING": "ON",
+        "SYERROR_ENABLE_COVERAGE": "OFF",
+        "SYERROR_USE_CPPDEPS": "ON",
+        "CPPDEPS_BOOTSTRAP_GIT_TAG": "v1.1.0",
+        "CMAKE_CXX_COMPILER": "g++"
+      }
+    },
+    {
+      "name": "coverage",
+      "displayName": "SyError GCC coverage",
+      "inherits": "tests",
+      "binaryDir": "${sourceDir}/build/coverage",
+      "cacheVariables": {
+        "CMAKE_CXX_COMPILER": "g++",
+        "SYERROR_ENABLE_COVERAGE": "ON"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "tests",
+      "configurePreset": "tests"
+    },
+    {
+      "name": "coverage",
+      "configurePreset": "coverage"
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+/build/
+**/__pycache__/
+*.pyc
+*.gcda
+*.gcno
+*.gcov
+*.gcov.json.gz
+*.o
+*.obj
