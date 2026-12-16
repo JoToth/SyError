@@ -75,3 +75,22 @@ cmake -S "$repo_root/tests/consumer" -B "$workdir/subdirectory-consumer" \
 cmake --build "$workdir/subdirectory-consumer" --parallel
 ctest --test-dir "$workdir/subdirectory-consumer" --output-on-failure --no-tests=error
 echo 'SyError add_subdirectory consumer: PASS (BUILD_TESTING=OFF)'
+
+# A consuming project can have BUILD_TESTING=ON for its own tests. SyError
+# must not bootstrap cppdeps or build Catch2 when used as a dependency.
+# The intentionally invalid bootstrap URL makes a regression fail immediately
+# without relying on network availability.
+cmake -S "$repo_root/tests/consumer" -B "$workdir/subdirectory-parent-testing-on" \
+  -DCMAKE_CXX_COMPILER=g++ \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DBUILD_TESTING=ON \
+  -DSYERROR_CONSUMER_FROM_SOURCE=ON \
+  -DSYERROR_SOURCE_DIR="$repo_root" \
+  -DCPPDEPS_BOOTSTRAP_URL="file://$workdir/absent-bootstrap.cmake"
+cmake --build "$workdir/subdirectory-parent-testing-on" --parallel
+ctest --test-dir "$workdir/subdirectory-parent-testing-on" --output-on-failure --no-tests=error
+if [[ -e "$workdir/subdirectory-parent-testing-on/_deps/cppdeps-src" ]]; then
+  echo 'FAIL: SyError nested consumer unexpectedly bootstrapped cppdeps.' >&2
+  exit 1
+fi
+echo 'SyError add_subdirectory consumer: PASS (parent BUILD_TESTING=ON, no cppdeps bootstrap)'

@@ -15,7 +15,16 @@ target_include_directories(SyError INTERFACE
 set(SYERROR_CPPDEPS_CMAKE_DIR "" CACHE PATH "Optional path to JoToth/cppdeps/cmake")
 option(SYERROR_USE_CPPDEPS "Use JoToth/cppdeps to obtain test dependencies" ON)
 
-include(CTest)
+# A dependency must never inherit its consumer's BUILD_TESTING switch.
+# Otherwise a cppdeps/AddSubdirectory consumer triggers SyError's own cppdeps
+# bootstrap a second time (and may collide with the parent's FetchContent state).
+# Standalone SyError builds continue to use CTest's BUILD_TESTING option.
+if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
+    include(CTest)
+    set(_syerror_build_own_tests "${BUILD_TESTING}")
+else()
+    set(_syerror_build_own_tests OFF)
+endif()
 # Examples participate in CTest only when explicitly enabled. Default stays one CTest test.
 option(SYERROR_BUILD_EXAMPLES "Build standalone SyError examples" OFF)
 if(SYERROR_BUILD_EXAMPLES)
@@ -26,39 +35,26 @@ if(SYERROR_ENABLE_COVERAGE)
     if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
         message(FATAL_ERROR "SYERROR_ENABLE_COVERAGE requires GCC/g++ for gcov")
     endif()
-    if(NOT BUILD_TESTING)
-        message(FATAL_ERROR "SYERROR_ENABLE_COVERAGE requires BUILD_TESTING=ON")
+    if(NOT _syerror_build_own_tests)
+        message(FATAL_ERROR "SYERROR_ENABLE_COVERAGE requires a standalone SyError build with BUILD_TESTING=ON")
     endif()
 endif()
-if(BUILD_TESTING)
+if(_syerror_build_own_tests)
     if(SYERROR_USE_CPPDEPS)
         if(SYERROR_CPPDEPS_CMAKE_DIR)
-            # Compatibility with existing SyError users who supply a local module.
-            set(_cppdeps_module "${SYERROR_CPPDEPS_CMAKE_DIR}/CppDepsBootstrap.cmake")
-            if(NOT EXISTS "${_cppdeps_module}")
-                message(FATAL_ERROR "cppdeps bootstrap module not found: ${_cppdeps_module}")
-            endif()
-            include("${_cppdeps_module}")
+            # Keep the existing local-module override for offline builds.
+            include("${SYERROR_CPPDEPS_CMAKE_DIR}/CppDepsBootstrap.cmake")
         else()
-            # Official JoToth/cppdeps aligned standalone bootstrapper (v1.1.0 selected by presets).
-            # It resolves the latest stable release, caches that choice and
-            # handles source overrides / offline dependencies itself.
+            # Official CppDeps standalone bootstrap (version pinned by presets).
             set(CPPDEPS_BOOTSTRAP_URL
                 "https://raw.githubusercontent.com/JoToth/cppdeps/main/bootstrap/cppdeps-bootstrap.cmake"
                 CACHE STRING "CppDeps bootstrap URL")
-            set(_cppdeps_bootstrap "${CMAKE_BINARY_DIR}/_cppdeps/cppdeps-bootstrap.cmake")
             file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/_cppdeps")
-            file(DOWNLOAD "${CPPDEPS_BOOTSTRAP_URL}" "${_cppdeps_bootstrap}"
-                TLS_VERIFY ON STATUS _cppdeps_download_status)
-            list(GET _cppdeps_download_status 0 _cppdeps_download_code)
-            if(NOT _cppdeps_download_code EQUAL 0)
-                message(FATAL_ERROR
-                    "Could not download official cppdeps bootstrapper: ${_cppdeps_download_status}. "
-                    "For offline builds set CPPDEPS_BOOTSTRAP_SOURCE_DIR and use "
-                    "CPPDEPS_BOOTSTRAP_URL=file:///path/to/cppdeps-bootstrap.cmake, "
-                    "or set SYERROR_CPPDEPS_CMAKE_DIR to a local cppdeps/cmake directory.")
-            endif()
-            include("${_cppdeps_bootstrap}")
+            file(DOWNLOAD
+                "${CPPDEPS_BOOTSTRAP_URL}"
+                "${CMAKE_BINARY_DIR}/_cppdeps/cppdeps-bootstrap.cmake"
+                TLS_VERIFY ON)
+            include("${CMAKE_BINARY_DIR}/_cppdeps/cppdeps-bootstrap.cmake")
         endif()
         include("${CMAKE_CURRENT_SOURCE_DIR}/deps.cmake")
         cppdeps_install_all(WRITE_LOCKFILE)
@@ -88,7 +84,7 @@ if(BUILD_TESTING)
     add_test(NAME syerror_tests COMMAND syerror_tests)
 endif()
 
-if(BUILD_TESTING AND SYERROR_ENABLE_COVERAGE)
+if(_syerror_build_own_tests AND SYERROR_ENABLE_COVERAGE)
     target_compile_options(syerror_tests PRIVATE --coverage -O0 -g)
     target_link_options(syerror_tests PRIVATE --coverage)
 endif()
